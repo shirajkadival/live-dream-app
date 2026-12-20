@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # live_dream_app
 
 A new Flutter project.
@@ -15,3 +16,6 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+=======
+# live-dream-app
+>>>>>>> 1bb760179a6413a06a68f3b6bdea00ef7c0491c1
