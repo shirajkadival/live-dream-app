@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myMemberPath() {
+      return /databases/$(database)/documents/members/$(request.auth.uid);
+    }
+
+    function hasMemberProfile() {
+      return isSignedIn() && exists(myMemberPath());
+    }
+
+    function myMember() {
+      return get(myMemberPath()).data;
+    }
+
+    function isActiveMember() {
+      return hasMemberProfile() && myMember().status == 'active';
+    }
+
+    function isManager() {
+      return isActiveMember() && myMember().role == 'manager';
+    }
+
+    // 1. Members (permanent retention — never hard delete)
+    match /members/{uid} {
+      allow read: if isManager() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isManager();
+      allow update: if isManager() || (
+        isActiveMember()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcmToken', 'updatedAt'])
+      );
+      allow delete: if false;
+    }
+
+    // 2. Monthly Contributions (strict privacy: own docs only for members)
+    match /contributions/{contributionId} {
+      allow read: if isManager() || (isActiveMember() && resource.data.memberUid == request.auth.uid);
+      allow create, update, delete: if isManager();
+    }
+
+    // 3. Aggregate Group Balance (single source: fund_summary/current)
+    match /fund_summary/{docId} {
+      allow read: if isActiveMember();
+      allow write: if isManager();
+    }
+
+    // 4. Detailed Ledger & Group Expenses (Managers only)
+    match /ledger_entries/{txId} {
+      allow read, write: if isManager();
+    }
+    match /group_expenses/{expenseId} {
+      allow read, write: if isManager();
+    }
+
+    // 5. ₹10 Lakh Society Tracker (Managers only)
+    match /society_config/{docId} {
+      allow read, write: if isManager();
+    }
+    match /society_entries/{entryId} {
+      allow read, write: if isManager();
+    }
+
+    // 6. Approved Businesses (Managers all; assigned Operator reads own)
+    match /businesses/{businessId} {
+      allow read: if isManager() || (isActiveMember() && resource.data.operatorUid == request.auth.uid);
+      allow create, update, delete: if isManager();
+    }
+
+    // 7. Monthly Business P&L (Operator can submit unposted integer P&L for own business only)
+    match /business_pnl/{pnlId} {
+      allow read: if isManager() || (isActiveMember() && resource.data.operatorUid == request.auth.uid);
+      allow create: if isManager() || (
+        isActiveMember()
+        && request.resource.data.operatorUid == request.auth.uid
+        && request.resource.data.submittedByUid == request.auth.uid
+        && request.resource.data.postedToLedger == false
+        && request.resource.data.verifiedByUid == null
+        && request.resource.data.ledgerEntryId == null
+        && request.resource.data.income is int
+        && request.resource.data.expenses is int
+        && request.resource.data.income >= 0
+        && request.resource.data.expenses >= 0
+        && request.resource.data.netResult == request.resource.data.income - request.resource.data.expenses
+        && request.resource.data.businessId is string
+        && exists(/databases/$(database)/documents/businesses/$(request.resource.data.businessId))
+        && get(/databases/$(database)/documents/businesses/$(request.resource.data.businessId)).data.operatorUid == request.auth.uid
+      );
+      allow update, delete: if isManager();
+    }
+
+    // 8. Monthly Reports (Members see ONLY published reports)
+    match /monthly_reports/{monthId} {
+      allow read: if isManager() || (isActiveMember() && resource.data.isPublished == true);
+      allow create, update, delete: if isManager();
+    }
+
+    // 9. Notifications / IST Alerts
+    match /notifications/{notifId} {
+      allow read: if isManager() || (
+        isActiveMember()
+        && (resource.data.recipientUid == request.auth.uid || resource.data.recipientUid == 'all_active')
+      );
+      allow update: if isManager() || (
+        isActiveMember()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+      );
+      allow create, delete: if isManager();
+    }
+
+    // 10. Group Rules (29 rules) & App Config
+    match /group_rules/{ruleId} {
+      allow read: if isActiveMember();
+      allow write: if isManager();
+    }
+    match /settings/{docId} {
+      allow read: if isActiveMember();
+      allow write: if isManager();
+    }
+
+    // 11. Append-Only Audit Logs (traceability for Manager edits/deletes)
+    match /audit_logs/{logId} {
+      allow read, create: if isManager();
+      allow update, delete: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
