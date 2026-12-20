@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "462616176160",
+    "project_id": "live-dream-app",
+    "storage_bucket": "live-dream-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:462616176160:android:0af2a3fe01ba3f6079be45",
+        "android_client_info": {
+          "package_name": "com.livedream.app.live_dream_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC22K5wySGIWAN02Es1HKj9xSWr4T2rsTI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
